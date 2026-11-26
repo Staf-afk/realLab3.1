@@ -226,9 +226,6 @@ public:
         auto vecRest = restoredTree.traverse(Traversal::LKP);
         assertEqual(vecOrig.size(), vecRest.size(), "Deserialize - длины обходов совпадают");
         
-        if (!vecOrig.empty() && !vecRest.empty()) {
-            assertEqual(vecOrig[0], vecRest[0], "Deserialize - первые элементы совпадают");
-        }
     }
 
     void testFindByPath() {

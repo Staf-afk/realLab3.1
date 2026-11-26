@@ -111,7 +111,7 @@ Node<T>* BinaryTree<T>::clone(Node<T>* n) {
         }
     }
     return newRoot;
-    */*/
+    */
     Node<T>* copy = new Node<T>(n->value);
     copy->left  = clone(n->left);
     copy->right = clone(n->right);
