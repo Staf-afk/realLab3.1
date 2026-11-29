@@ -76,8 +76,17 @@ public:
         formLayout->addRow(btnGenerate);
         formLayout->addRow(btnClear);
 
+        formLayout->addRow(new QLabel("<hr><b>Удаление:</b>"));
+
+        inputRemove = new QLineEdit();
+        inputRemove->setPlaceholderText("Значение для удаления");
+        btnRemove = new QPushButton("Удалить значение");
+
+        formLayout->addRow(inputRemove);
+        formLayout->addRow(btnRemove);
+
         formLayout->addRow(new QLabel("<hr><b>Обходы:</b>"));
-        
+
         comboTraversal = new QComboBox();
         comboTraversal->addItems({"KLP", "KPL", "LPK", "LKP", "PLK", "PKL"});
         btnTraverse = new QPushButton("Выполнить обход");
@@ -88,7 +97,7 @@ public:
         formLayout->addRow(btnSerialize);
 
         formLayout->addRow(new QLabel("<hr><b>Чтение из строки:</b>"));
-        
+
         inputDeserialize = new QLineEdit();
         inputDeserialize->setPlaceholderText("Числа через пробел (напр. 10 5 15)");
         btnDeserialize = new QPushButton("Прочитать из строки");
@@ -96,8 +105,19 @@ public:
         formLayout->addRow(inputDeserialize);
         formLayout->addRow(btnDeserialize);
 
+        formLayout->addRow(new QLabel("<hr><b>Формат «узел-родитель»:</b>"));
+
+        inputParent = new QLineEdit();
+        inputParent->setPlaceholderText("напр. 10:null;5:10;15:10");
+        btnSerializeParent = new QPushButton("Сериализовать (узел-родитель)");
+        btnDeserializeParent = new QPushButton("Прочитать (узел-родитель)");
+
+        formLayout->addRow(inputParent);
+        formLayout->addRow(btnSerializeParent);
+        formLayout->addRow(btnDeserializeParent);
+
         formLayout->addRow(new QLabel("<hr><b>Поиск по пути:</b>"));
-        
+
         inputPath = new QLineEdit();
         inputPath->setPlaceholderText("Только L и R (напр. LR)");
         btnFindByPath = new QPushButton("Найти по пути");
@@ -106,7 +126,7 @@ public:
         formLayout->addRow(btnFindByPath);
 
         formLayout->addRow(new QLabel("<hr><b>Извлечение поддерева:</b>"));
-        
+
         inputExtract = new QLineEdit();
         inputExtract->setPlaceholderText("Значение узла");
         btnExtract = new QPushButton("Извлечь поддерево");
@@ -115,12 +135,16 @@ public:
         formLayout->addRow(btnExtract);
 
         formLayout->addRow(new QLabel("<hr><b>Функции:</b>"));
-        
+
         btnMap = new QPushButton("Map (x * 2)");
         btnWhere = new QPushButton("Where (x > 5)");
-        
+
         formLayout->addRow(btnMap);
         formLayout->addRow(btnWhere);
+
+        formLayout->addRow(new QLabel("<hr><b>Балансировка:</b>"));
+        btnBalance = new QPushButton("Балансировать дерево (O(n))");
+        formLayout->addRow(btnBalance);
 
         controlLayout->addLayout(formLayout);
         controlLayout->addStretch();
@@ -142,13 +166,17 @@ public:
         connect(btnInsert, &QPushButton::clicked, this, &MainWindow::onInsert);
         connect(btnGenerate, &QPushButton::clicked, this, &MainWindow::onGenerate);
         connect(btnClear, &QPushButton::clicked, this, &MainWindow::onClear);
+        connect(btnRemove, &QPushButton::clicked, this, &MainWindow::onRemove);
         connect(btnTraverse, &QPushButton::clicked, this, &MainWindow::onTraverse);
         connect(btnSerialize, &QPushButton::clicked, this, &MainWindow::onSerialize);
         connect(btnDeserialize, &QPushButton::clicked, this, &MainWindow::onDeserialize);
+        connect(btnSerializeParent, &QPushButton::clicked, this, &MainWindow::onSerializeParent);
+        connect(btnDeserializeParent, &QPushButton::clicked, this, &MainWindow::onDeserializeParent);
         connect(btnFindByPath, &QPushButton::clicked, this, &MainWindow::onFindByPath);
         connect(btnExtract, &QPushButton::clicked, this, &MainWindow::onExtractSubtree);
         connect(btnMap, &QPushButton::clicked, this, &MainWindow::onMap);
         connect(btnWhere, &QPushButton::clicked, this, &MainWindow::onWhere);
+        connect(btnBalance, &QPushButton::clicked, this, &MainWindow::onBalance);
     }
 
 private slots:
@@ -175,9 +203,27 @@ private slots:
     }
 
     void onClear() {
-        tree.clear(); 
+        tree.clear();
         log("Дерево очищено.");
-        redrawTree();  
+        redrawTree();
+    }
+
+    void onRemove() {
+        bool ok;
+        int val = inputRemove->text().toInt(&ok);
+        if (!ok) {
+            QMessageBox::warning(this, "Ошибка", "Введите целое число!");
+            return;
+        }
+        try {
+            bool removed = tree.remove(val);
+            if (removed) log(QString("Удалено: %1").arg(val));
+            else         log(QString("Не найдено для удаления: %1").arg(val));
+            inputRemove->clear();
+            redrawTree();
+        } catch (const std::exception& e) {
+            log(QString("Ошибка удаления: %1").arg(e.what()));
+        }
     }
 
     void onTraverse() {
@@ -196,8 +242,7 @@ private slots:
     void onSerialize() {
         try {
             QString type = comboTraversal->currentText();
-            Traversal t = traversalFromString(type.toStdString());
-            std::string s = tree.serialize(t);
+            std::string s = tree.serialize(type.toStdString());   // строковая перегрузка
             log(QString("Сериализация (%1):\n%2").arg(type, QString::fromStdString(s)));
         } catch (const std::exception& e) {
             log(QString("Ошибка Сериализации: %1").arg(e.what()));
@@ -207,17 +252,41 @@ private slots:
     void onDeserialize() {
         try {
             QString type = comboTraversal->currentText();
-            Traversal t = traversalFromString(type.toStdString());
             std::string s = inputDeserialize->text().toStdString();
             if (s.empty()) {
                 log("Ошибка: строка пуста.");
                 return;
             }
-            tree = BinaryTree<int>::deserialize(s, t);
+            tree = BinaryTree<int>::deserialize(s, type.toStdString());   // строковая перегрузка
             log(QString("Дерево прочитано из строки (обход %1).").arg(type));
             redrawTree();
         } catch (const std::exception& e) {
             log(QString("Ошибка чтения из строки: %1").arg(e.what()));
+        }
+    }
+
+    void onSerializeParent() {
+        try {
+            std::string s = tree.serializeParent();
+            inputParent->setText(QString::fromStdString(s));
+            log(QString("Сериализация (узел-родитель):\n%1").arg(QString::fromStdString(s)));
+        } catch (const std::exception& e) {
+            log(QString("Ошибка сериализации (узел-родитель): %1").arg(e.what()));
+        }
+    }
+
+    void onDeserializeParent() {
+        try {
+            std::string s = inputParent->text().toStdString();
+            if (s.empty()) {
+                log("Ошибка: строка пуста.");
+                return;
+            }
+            tree = BinaryTree<int>::deserializeParent(s);
+            log("Дерево прочитано из формата «узел-родитель».");
+            redrawTree();
+        } catch (const std::exception& e) {
+            log(QString("Ошибка чтения (узел-родитель): %1").arg(e.what()));
         }
     }
 
@@ -269,25 +338,37 @@ private slots:
         }
     }
 
+    void onBalance() {
+        tree.balance();
+        log("Дерево сбалансировано (пересборка из середины).");
+        redrawTree();
+    }
+
 private:
     BinaryTree<int> tree;
 
     QLineEdit* inputValue;
+    QLineEdit* inputRemove;
     QLineEdit* inputDeserialize;
+    QLineEdit* inputParent;
     QLineEdit* inputPath;
     QLineEdit* inputExtract;
 
     QPushButton* btnInsert;
+    QPushButton* btnRemove;
     QPushButton* btnGenerate;
     QPushButton* btnClear;
     QPushButton* btnTraverse;
     QPushButton* btnSerialize;
     QPushButton* btnDeserialize;
+    QPushButton* btnSerializeParent;
+    QPushButton* btnDeserializeParent;
     QPushButton* btnFindByPath;
     QPushButton* btnExtract;
     QPushButton* btnMap;
     QPushButton* btnWhere;
-    
+    QPushButton* btnBalance;
+
     QComboBox* comboTraversal;
     QTextEdit* textLog;
     QGraphicsScene* scene;
@@ -301,13 +382,13 @@ private:
         scene->clear();
         if (tree.empty()) return;
 
-        std::function<qreal(Node<int>*, qreal, qreal, qreal)> drawNode = 
+        std::function<qreal(Node<int>*, qreal, qreal, qreal)> drawNode =
             [&](Node<int>* node, qreal x, qreal y, qreal xOffset) -> qreal {
             if (!node) return 0;
 
             qreal leftWidth = 0;
             qreal rightWidth = 0;
-            
+
             if (node->left) {
                 leftWidth = drawNode(node->left, x - xOffset, y + 80, xOffset / 1.5);
             }
@@ -329,7 +410,7 @@ private:
         };
 
         drawNode(tree.root(), 0, 0, 200);
-        
+
         scene->setSceneRect(scene->itemsBoundingRect());
         view->fitInView(scene->sceneRect(), Qt::KeepAspectRatio);
     }
@@ -344,3 +425,4 @@ int main(int argc, char *argv[]) {
 }
 
 #include "main.moc"
+

@@ -4,6 +4,7 @@
 #include <sstream>
 #include <algorithm>
 #include <type_traits>
+#include <cctype>
 
 template <typename T>
 BinaryTree<T>::BinaryTree(const BinaryTree& other)
@@ -56,6 +57,54 @@ void BinaryTree<T>::insertNode(const T& value) {
             current = current->right;
         }
     }
+}
+
+template <typename T>
+Node<T>* BinaryTree<T>::minNode(Node<T>* n) {
+    if (!n) return nullptr;
+    while (n->left) n = n->left;
+    return n;
+}
+
+template <typename T>
+bool BinaryTree<T>::removeImpl(Node<T>*& link, const T& value, bool& removed) {
+    Node<T>* n = link;
+    if (!n) return false;
+
+    if (n->value == value) {
+        if (!n->left && !n->right) {
+            delete n;
+            link = nullptr;
+        } else if (!n->left) {
+            link = n->right;
+            delete n;
+        } else if (!n->right) {
+            link = n->left;
+            delete n;
+        } else {
+            Node<T>* succ = minNode(n->right);
+            n->value = succ->value;
+            bool dummy = false;
+            removeImpl(n->right, succ->value, dummy);
+        }
+        removed = true;
+        return true;
+    }
+
+    if (removeImpl(n->left, value, removed)) return true;
+    if (removeImpl(n->right, value, removed)) return true;
+    return false;
+}
+
+template <typename T>
+bool BinaryTree<T>::remove(const T& value) {
+    if (!root_) throw EmptyTreeException("remove");
+    bool removed = false;
+    bool ok = removeImpl(root_, value, removed);
+    if (ok && removed) {
+        if (size_ > 0) --size_;
+    }
+    return ok;
 }
 
 template <typename T>
@@ -427,9 +476,134 @@ std::string BinaryTree<T>::serialize(Traversal order) const {
     return os.str();
 }
 
-namespace detail {
 template <typename T>
-Node<T>* buildBalanced(const std::vector<T>& v, std::size_t l, std::size_t r) {
+void BinaryTree<T>::serializeParentImpl(const Node<T>* n, const Node<T>* parent,
+                                        std::ostringstream& os, bool& first) {
+    if (!n) return;
+    if (!first) os << ';';
+    first = false;
+
+    os << n->value << ':';
+    if (parent) os << parent->value;
+    else        os << "null";
+
+    serializeParentImpl(n->left,  n, os, first);
+    serializeParentImpl(n->right, n, os, first);
+}
+
+template <typename T>
+std::string BinaryTree<T>::serializeParent() const {
+    std::ostringstream os;
+    bool first = true;
+    serializeParentImpl(root_, nullptr, os, first);
+    return os.str();
+}
+
+template <typename T>
+Node<T>* BinaryTree<T>::findNodeByValue(Node<T>* root, const T& value) {
+    if (!root) return nullptr;
+    std::vector<Node<T>*> nodes;
+    collectPtrs(root, Traversal::KLP, nodes);
+    for (Node<T>* n : nodes) if (n->value == value) return n;
+    return nullptr;
+}
+
+template <typename T>
+BinaryTree<T> BinaryTree<T>::deserializeParent(const std::string& s) {
+    BinaryTree<T> res;
+    if (s.empty()) return res;
+
+    std::vector<std::string> pairs;
+    {
+        std::size_t start = 0;
+        while (true) {
+            std::size_t pos = s.find(';', start);
+            if (pos == std::string::npos) {
+                pairs.push_back(s.substr(start));
+                break;
+            }
+            pairs.push_back(s.substr(start, pos - start));
+            start = pos + 1;
+        }
+    }
+
+    struct Pair { T value; T parentValue; bool hasParent; };
+    std::vector<Pair> parsed;
+    parsed.reserve(pairs.size());
+
+    for (const std::string& p : pairs) {
+        if (p.empty()) continue;
+        std::size_t colon = p.find(':');
+        if (colon == std::string::npos)
+            throw InvalidFormatException("missing ':' in pair '" + p + "'");
+
+        std::string valStr    = p.substr(0, colon);
+        std::string parentStr = p.substr(colon + 1);
+
+        std::istringstream vs(valStr);
+        T value;
+        vs >> value;
+        if (vs.fail()) throw InvalidFormatException("cannot parse value '" + valStr + "'");
+
+        Pair pr{};
+        pr.value = value;
+        if (parentStr == "null" || parentStr == "-") {
+            pr.hasParent = false;
+        } else {
+            std::istringstream ps(parentStr);
+            ps >> pr.parentValue;
+            if (ps.fail()) throw InvalidFormatException("cannot parse parent '" + parentStr + "'");
+            pr.hasParent = true;
+        }
+        parsed.push_back(pr);
+    }
+
+    if (parsed.empty()) return res;
+
+    int rootIdx = -1;
+    for (std::size_t i = 0; i < parsed.size(); ++i) {
+        if (!parsed[i].hasParent) {
+            if (rootIdx != -1) throw InvalidFormatException("multiple roots");
+            rootIdx = (int)i;
+        }
+    }
+    if (rootIdx == -1) throw InvalidFormatException("no root (null parent)");
+
+    std::vector<Node<T>*> created(parsed.size(), nullptr);
+    for (std::size_t i = 0; i < parsed.size(); ++i) {
+        created[i] = new Node<T>(parsed[i].value);
+    }
+    res.root_ = created[rootIdx];
+    for (std::size_t i = 0; i < parsed.size(); ++i) {
+        if (i == (std::size_t)rootIdx) continue;
+        if (!parsed[i].hasParent) continue;
+        Node<T>* parent = nullptr;
+        for (std::size_t j = 0; j < created.size(); ++j) {
+            if (parsed[j].value == parsed[i].parentValue) {
+                parent = created[j];
+                break;
+            }
+        }
+        if (!parent) {
+            for (Node<T>* n : created) delete n;
+            throw InvalidFormatException("parent not found");
+        }
+
+        if (!parent->left)       parent->left  = created[i];
+        else if (!parent->right) parent->right = created[i];
+        else {
+            for (Node<T>* n : created) delete n;
+            throw InvalidFormatException("parent already has two children");
+        }
+    }
+    std::vector<Node<T>*> tmp;
+    collectPtrs(res.root_, Traversal::KLP, tmp);
+    res.size_ = tmp.size();
+    return res;
+}
+
+template <typename T>
+Node<T>* BinaryTree<T>::buildBalanced(const std::vector<T>& v, std::size_t l, std::size_t r) {
     if (l >= r) return nullptr;
     std::size_t m = l + (r - l) / 2;
     Node<T>* n = new Node<T>(v[m]);
@@ -437,7 +611,24 @@ Node<T>* buildBalanced(const std::vector<T>& v, std::size_t l, std::size_t r) {
     n->right = buildBalanced(v, m + 1, r);
     return n;
 }
+
+template <typename T>
+void BinaryTree<T>::balance() {
+    if (!root_) return;
+    std::vector<T> vals;
+    vals.reserve(size_);
+    collect(root_, Traversal::LKP, vals);
+    destroy(root_);
+    root_ = nullptr;
+    root_ = buildBalanced(vals, 0, vals.size());
 }
+
+template <typename T>
+std::string BinaryTree<T>::serialize(const std::string& orderStr) const {
+    return serialize(traversalFromString(orderStr));
+}
+
+
 
 template <typename T>
 BinaryTree<T> BinaryTree<T>::deserialize(const std::string& s, Traversal order) {
@@ -454,11 +645,11 @@ BinaryTree<T> BinaryTree<T>::deserialize(const std::string& s, Traversal order) 
 
     switch (order) {
         case Traversal::LKP: {
-            res.root_ = detail::buildBalanced(vals, 0, vals.size());
+            res.root_ = buildBalanced(vals, 0, vals.size());
             break;
         }
         default: {
-            res.root_ = detail::buildBalanced(vals, 0, vals.size());
+            res.root_ = buildBalanced(vals, 0, vals.size());
             break;
         }
     }
@@ -466,6 +657,11 @@ BinaryTree<T> BinaryTree<T>::deserialize(const std::string& s, Traversal order) 
     collectPtrs(res.root_, Traversal::KLP, tmp);
     res.size_ = tmp.size();
     return res;
+}
+
+template <typename T>
+BinaryTree<T> BinaryTree<T>::deserialize(const std::string& s, const std::string& orderStr) {
+    return deserialize(s, traversalFromString(orderStr));
 }
 
 template <typename U>
