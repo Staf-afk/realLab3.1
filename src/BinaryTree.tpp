@@ -664,16 +664,4 @@ BinaryTree<T> BinaryTree<T>::deserialize(const std::string& s, const std::string
     return deserialize(s, traversalFromString(orderStr));
 }
 
-template <typename U>
-std::ostream& operator<<(std::ostream& os, const BinaryTree<U>& tree) {
-    os << "BinaryTree(size=" << tree.size() << ") [";
-    std::vector<U> v = tree.traverse(Traversal::KLP);
-    for (std::size_t i = 0; i < v.size(); ++i) {
-        if (i) os << ", ";
-        os << v[i];
-    }
-    os << "]";
-    return os;
-}
-
 

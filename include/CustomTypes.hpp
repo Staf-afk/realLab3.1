@@ -19,12 +19,6 @@ struct Complex {
         return re == other.re && im == other.im;
     }
 
-    friend std::ostream& operator<<(std::ostream& os, const Complex& c) {
-        os << c.re;
-        if (c.im >= 0) os << "+";
-        os << c.im << "i";
-        return os;
-    }
 };
 
 struct Student {
@@ -40,10 +34,6 @@ struct Student {
         return id == other.id;
     }
 
-    friend std::ostream& operator<<(std::ostream& os, const Student& s) {
-        os << "[" << s.id << ": " << s.name << "]";
-        return os;
-    }
 };
 
 struct Teacher {
@@ -59,9 +49,5 @@ struct Teacher {
         return id == other.id;
     }
 
-    friend std::ostream& operator<<(std::ostream& os, const Teacher& t) {
-        os << "[" << t.id << ": " << t.name << "]";
-        return os;
-    }
 };
 

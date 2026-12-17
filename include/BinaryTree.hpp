@@ -90,8 +90,6 @@ public:
     std::string serialize(const std::string& orderStr) const;
     static BinaryTree<T> deserialize(const std::string& s, const std::string& orderStr);
 
-    template <typename U>
-    friend std::ostream& operator<<(std::ostream& os, const BinaryTree<U>& tree);
 
     const Node<T>* root() const noexcept { return root_; }
     Node<T>* root() noexcept { return root_; }
